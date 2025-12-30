@@ -1,0 +1,98 @@
+# ============================================================================
+# NestJS Auth System - Production Docker Compose Override
+# ============================================================================
+#
+# Usage:
+#   docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# This file overrides development settings for production use:
+#   - Removes development tools (mongo-express, redis-commander, mailhog)
+#   - Adds resource limits
+#   - Adds production logging
+#   - Enables MongoDB authentication
+#   - Adds replicas for scaling
+#
+# ============================================================================
+
+version: '3.8'
+
+services:
+  # --------------------------------------------------------------------------
+  # NestJS Application - Production Settings
+  # --------------------------------------------------------------------------
+  app:
+    restart: always
+    environment:
+      - NODE_ENV=production
+      # Use authenticated MongoDB connection
+      - DATABASE_URL=mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/auth_system?authSource=admin
+    deploy:
+      mode: replicated
+      replicas: 2
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # --------------------------------------------------------------------------
+  # MongoDB - Production Settings
+  # --------------------------------------------------------------------------
+  mongo:
+    restart: always
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USER:-admin}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD}
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+    # Production-optimized command
+    command: ["mongod", "--auth", "--wiredTigerCacheSizeGB", "1"]
+
+  # --------------------------------------------------------------------------
+  # Redis - Production Settings
+  # --------------------------------------------------------------------------
+  redis:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Production-optimized command with password
+    command: >
+      redis-server 
+      --appendonly yes 
+      --maxmemory 512mb 
+      --maxmemory-policy allkeys-lru
+      --requirepass ${REDIS_PASSWORD:-}

@@ -1,0 +1,202 @@
+# ============================================================================
+# NestJS Auth System - Docker Compose
+# ============================================================================
+# 
+# Usage:
+#   Development:  docker-compose up -d
+#   Production:   docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#   Stop:         docker-compose down
+#   With volumes: docker-compose down -v (removes data!)
+#   Logs:         docker-compose logs -f [service]
+#   Rebuild:      docker-compose up -d --build
+#
+# ============================================================================
+
+version: '3.8'
+
+services:
+  # --------------------------------------------------------------------------
+  # NestJS Application
+  # --------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    container_name: auth-api
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=3000
+      - DATABASE_URL=mongodb://mongo:27017/auth_system
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      # JWT Secrets (use strong values in production!)
+      - JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:-your-super-secret-access-key-min-32-characters-long}
+      - JWT_ACCESS_EXPIRES_IN=${JWT_ACCESS_EXPIRES_IN:-15m}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-your-super-secret-refresh-key-min-32-characters-long}
+      - JWT_REFRESH_EXPIRES_IN=${JWT_REFRESH_EXPIRES_IN:-7d}
+      - JWT_ISSUER=${JWT_ISSUER:-auth-system}
+      # Security
+      - HASH_ROUNDS=${HASH_ROUNDS:-12}
+      - LOCKOUT_ATTEMPTS=${LOCKOUT_ATTEMPTS:-5}
+      - LOCKOUT_DURATION_MINUTES=${LOCKOUT_DURATION_MINUTES:-15}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-your-32-character-encryption-key!}
+      # App
+      - APP_NAME=${APP_NAME:-AuthSystem}
+      - APP_URL=${APP_URL:-http://localhost:3000}
+      - API_PREFIX=${API_PREFIX:-api/v1}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      # Mail (optional in dev)
+      - MAIL_HOST=${MAIL_HOST:-}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_USER=${MAIL_USER:-}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+      - MAIL_FROM=${MAIL_FROM:-noreply@example.com}
+      # OAuth (optional)
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_CALLBACK_URL=${GOOGLE_CALLBACK_URL:-http://localhost:3000/api/v1/oauth/google/callback}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - auth-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # --------------------------------------------------------------------------
+  # MongoDB Database
+  # --------------------------------------------------------------------------
+  mongo:
+    image: mongo:7
+    container_name: auth-mongo
+    restart: unless-stopped
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=auth_system
+      # Uncomment for authentication (recommended in production)
+      # - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USER:-admin}
+      # - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:-password}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      # Optional: initialization scripts
+      # - ./docker/mongo-init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - auth-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Performance tuning for development
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.5"]
+
+  # --------------------------------------------------------------------------
+  # Redis Cache (for rate limiting, sessions, etc.)
+  # --------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: auth-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - auth-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Persistence configuration
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+
+  # --------------------------------------------------------------------------
+  # Mongo Express (Database Admin UI) - Development Only
+  # --------------------------------------------------------------------------
+  mongo-express:
+    image: mongo-express:latest
+    container_name: auth-mongo-express
+    restart: unless-stopped
+    ports:
+      - "${MONGO_EXPRESS_PORT:-8081}:8081"
+    environment:
+      - ME_CONFIG_MONGODB_SERVER=mongo
+      - ME_CONFIG_MONGODB_PORT=27017
+      - ME_CONFIG_BASICAUTH_USERNAME=${MONGO_EXPRESS_USER:-admin}
+      - ME_CONFIG_BASICAUTH_PASSWORD=${MONGO_EXPRESS_PASSWORD:-admin}
+      # If MongoDB has authentication enabled:
+      # - ME_CONFIG_MONGODB_ADMINUSERNAME=${MONGO_ROOT_USER:-admin}
+      # - ME_CONFIG_MONGODB_ADMINPASSWORD=${MONGO_ROOT_PASSWORD:-password}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - auth-network
+    profiles:
+      - dev  # Only starts with: docker-compose --profile dev up
+
+  # --------------------------------------------------------------------------
+  # Redis Commander (Redis Admin UI) - Development Only
+  # --------------------------------------------------------------------------
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: auth-redis-commander
+    restart: unless-stopped
+    ports:
+      - "${REDIS_COMMANDER_PORT:-8082}:8081"
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - auth-network
+    profiles:
+      - dev  # Only starts with: docker-compose --profile dev up
+
+  # --------------------------------------------------------------------------
+  # MailHog (Email Testing) - Development Only
+  # --------------------------------------------------------------------------
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: auth-mailhog
+    restart: unless-stopped
+    ports:
+      - "${MAILHOG_SMTP_PORT:-1025}:1025"   # SMTP
+      - "${MAILHOG_WEB_PORT:-8025}:8025"    # Web UI
+    networks:
+      - auth-network
+    profiles:
+      - dev  # Only starts with: docker-compose --profile dev up
+
+# ----------------------------------------------------------------------------
+# Networks
+# ----------------------------------------------------------------------------
+networks:
+  auth-network:
+    driver: bridge
+
+# ----------------------------------------------------------------------------
+# Volumes
+# ----------------------------------------------------------------------------
+volumes:
+  mongo-data:
+    name: auth-mongo-data
+  mongo-config:
+    name: auth-mongo-config
+  redis-data:
+    name: auth-redis-data

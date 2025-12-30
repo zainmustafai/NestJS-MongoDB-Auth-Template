@@ -18,8 +18,8 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "fresh-start": "bun run scripts/fresh-start.ts",
-    "fresh-start:seed": "bun run scripts/fresh-start.ts --seed --force"
+    "db:reset": "bun run scripts/fresh-start.ts",
+    "db:seed": "bun run scripts/fresh-start.ts --seed --force"
   },
   "dependencies": {
     "@nestjs-modules/mailer": "^2.0.2",

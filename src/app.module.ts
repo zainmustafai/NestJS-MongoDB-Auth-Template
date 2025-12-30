@@ -1,3 +1,4 @@
+import { HealthModule } from './modules/health-controller';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
@@ -29,6 +30,7 @@ import { JwtAuthGuard, RolesGuard } from './common';
  */
 @Module({
   imports: [
+    HealthModule,
     // ===========================================
     // Configuration (load first!)
     // ===========================================

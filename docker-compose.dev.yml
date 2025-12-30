@@ -1,0 +1,48 @@
+# ============================================================================
+# NestJS Auth System - Development Docker Compose Override
+# ============================================================================
+#
+# Usage:
+#   docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# Features:
+#   - Volume mounting for hot reload
+#   - Debug port exposed
+#   - Development tools enabled
+#   - No resource limits
+#
+# ============================================================================
+
+version: '3.8'
+
+services:
+  # --------------------------------------------------------------------------
+  # NestJS Application - Development Settings
+  # --------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    volumes:
+      # Mount source code for hot reload
+      - .:/app
+      # Prevent overwriting node_modules
+      - /app/node_modules
+    ports:
+      - "${PORT:-3000}:3000"
+      - "9229:9229"  # Debug port
+    environment:
+      - NODE_ENV=development
+    command: ["npm", "run", "start:dev"]
+
+  # --------------------------------------------------------------------------
+  # Development Tools (automatically started)
+  # --------------------------------------------------------------------------
+  mongo-express:
+    profiles: []  # Remove profile restriction
+
+  redis-commander:
+    profiles: []  # Remove profile restriction
+
+  mailhog:
+    profiles: []  # Remove profile restriction

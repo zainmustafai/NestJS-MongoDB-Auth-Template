@@ -202,48 +202,48 @@ async function createIndexes(): Promise<void> {
         index: IndexSpecification;
         options?: CreateIndexesOptions;
     }> = [
-        // Users
-        { collection: 'users', index: { email: 1 }, options: { unique: true } },
-        { collection: 'users', index: { status: 1, isDeleted: 1 } },
-        { collection: 'users', index: { role: 1 } },
-        { collection: 'users', index: { createdAt: -1 } },
+            // Users
+            { collection: 'users', index: { email: 1 }, options: { unique: true } },
+            { collection: 'users', index: { status: 1, isDeleted: 1 } },
+            { collection: 'users', index: { role: 1 } },
+            { collection: 'users', index: { createdAt: -1 } },
 
-        // Sessions
-        { collection: 'sessions', index: { userId: 1, status: 1 } },
-        { collection: 'sessions', index: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
+            // Sessions
+            { collection: 'sessions', index: { userId: 1, status: 1 } },
+            { collection: 'sessions', index: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
 
-        // Refresh Tokens
-        { collection: 'refresh_tokens', index: { token: 1 } },
-        { collection: 'refresh_tokens', index: { userId: 1 } },
-        { collection: 'refresh_tokens', index: { familyId: 1 } },
-        { collection: 'refresh_tokens', index: { sessionId: 1 } },
-        { collection: 'refresh_tokens', index: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
+            // Refresh Tokens
+            { collection: 'refresh_tokens', index: { token: 1 } },
+            { collection: 'refresh_tokens', index: { userId: 1 } },
+            { collection: 'refresh_tokens', index: { familyId: 1 } },
+            { collection: 'refresh_tokens', index: { sessionId: 1 } },
+            { collection: 'refresh_tokens', index: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
 
-        // Auth Tokens
-        { collection: 'auth_tokens', index: { token: 1 } },
-        { collection: 'auth_tokens', index: { userId: 1, type: 1 } },
-        { collection: 'auth_tokens', index: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
+            // Auth Tokens
+            { collection: 'auth_tokens', index: { token: 1 } },
+            { collection: 'auth_tokens', index: { userId: 1, type: 1 } },
+            { collection: 'auth_tokens', index: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
 
-        // Login Attempts
-        { collection: 'login_attempts', index: { ip: 1, createdAt: -1 } },
-        { collection: 'login_attempts', index: { email: 1, createdAt: -1 } },
-        { collection: 'login_attempts', index: { userId: 1, createdAt: -1 } },
-        { collection: 'login_attempts', index: { createdAt: 1 }, options: { expireAfterSeconds: 30 * 24 * 60 * 60 } }, // 30 days
+            // Login Attempts
+            { collection: 'login_attempts', index: { ip: 1, createdAt: -1 } },
+            { collection: 'login_attempts', index: { email: 1, createdAt: -1 } },
+            { collection: 'login_attempts', index: { userId: 1, createdAt: -1 } },
+            { collection: 'login_attempts', index: { createdAt: 1 }, options: { expireAfterSeconds: 30 * 24 * 60 * 60 } }, // 30 days
 
-        // Audit Logs
-        { collection: 'audit_logs', index: { userId: 1, createdAt: -1 } },
-        { collection: 'audit_logs', index: { action: 1, createdAt: -1 } },
-        { collection: 'audit_logs', index: { riskLevel: 1, createdAt: -1 } },
-        { collection: 'audit_logs', index: { createdAt: -1 } },
+            // Audit Logs
+            { collection: 'audit_logs', index: { userId: 1, createdAt: -1 } },
+            { collection: 'audit_logs', index: { action: 1, createdAt: -1 } },
+            { collection: 'audit_logs', index: { riskLevel: 1, createdAt: -1 } },
+            { collection: 'audit_logs', index: { createdAt: -1 } },
 
-        // User Devices
-        { collection: 'user_devices', index: { userId: 1, fingerprint: 1 }, options: { unique: true } },
-        { collection: 'user_devices', index: { userId: 1, trustStatus: 1 } },
+            // User Devices
+            { collection: 'user_devices', index: { userId: 1, fingerprint: 1 }, options: { unique: true } },
+            { collection: 'user_devices', index: { userId: 1, trustStatus: 1 } },
 
-        // OAuth Accounts
-        { collection: 'oauth_accounts', index: { provider: 1, providerId: 1 }, options: { unique: true } },
-        { collection: 'oauth_accounts', index: { userId: 1 } },
-    ];
+            // OAuth Accounts
+            { collection: 'oauth_accounts', index: { provider: 1, providerId: 1 }, options: { unique: true } },
+            { collection: 'oauth_accounts', index: { userId: 1 } },
+        ];
 
     for (const { collection, index, options } of indexes) {
         try {
@@ -268,82 +268,107 @@ async function createIndexes(): Promise<void> {
  * Seed default admin user
  */
 async function seedAdminUser(): Promise<void> {
-    log.header('🌱 SEEDING ADMIN USER');
+    log.header('🌱 SEEDING USERS FOR ALL ROLES');
 
     const db = mongoose.connection.db;
     if (!db) {
         throw new Error('Database connection not established');
     }
 
-    const { email, password, firstName, lastName, role } = CONFIG.defaultAdmin;
-
-    // Hash password
-    log.step('Hashing password...');
-    const hashedPassword = await hashPassword(password);
-
-    // Create user document
-    const user = {
-        email: email.toLowerCase(),
-        password: hashedPassword,
-        firstName,
-        lastName,
-        role,
-        status: 'active',
-        emailVerified: true,
-        emailVerifiedAt: new Date(),
-        twoFactorAuth: {
-            enabled: false,
-            secret: null,
-            verifiedAt: null,
-            backupCodes: [],
+    // Define users for all roles
+    const usersToSeed = [
+        {
+            email: 'user@example.com',
+            password: 'User@123456',
+            firstName: 'Normal',
+            lastName: 'User',
+            role: 'user',
         },
-        lockout: {
-            failedAttempts: 0,
-            lastFailedAt: null,
-            lockedUntil: null,
-            isLocked: false,
+        {
+            email: 'admin@example.com',
+            password: 'Admin@123456',
+            firstName: 'Admin',
+            lastName: 'User',
+            role: 'admin',
         },
-        passwordHistory: [],
-        isDeleted: false,
-        deletedAt: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        lastLoginAt: null,
-        lastActiveAt: null,
-        passwordChangedAt: new Date(),
-    };
+        {
+            email: 'superadmin@example.com',
+            password: 'SuperAdmin@123456',
+            firstName: 'Super',
+            lastName: 'Admin',
+            role: 'super_admin',
+        },
+    ];
 
-    // Insert user
-    try {
-        const result = await db.collection('users').insertOne(user);
-        log.success(`Admin user created: ${email}`);
-        log.info(`  ID: ${result.insertedId}`);
-        log.info(`  Password: ${password}`);
-        log.info(`  Role: ${role}`);
+    for (const userSeed of usersToSeed) {
+        // Hash password
+        log.step(`Hashing password for ${userSeed.email}...`);
+        const hashedPassword = await hashPassword(userSeed.password);
 
-        // Create audit log for user creation
-        await db.collection('audit_logs').insertOne({
-            userId: result.insertedId,
-            action: 'register',
-            deviceInfo: {
-                userAgent: 'fresh-start-script',
-                ip: '127.0.0.1',
+        // Create user document
+        const user = {
+            email: userSeed.email.toLowerCase(),
+            password: hashedPassword,
+            firstName: userSeed.firstName,
+            lastName: userSeed.lastName,
+            role: userSeed.role,
+            status: 'active',
+            emailVerified: true,
+            emailVerifiedAt: new Date(),
+            twoFactorAuth: {
+                enabled: false,
+                secret: null,
+                verifiedAt: null,
+                backupCodes: [],
             },
-            details: {
-                method: 'seed',
-                note: 'Created by fresh-start script',
+            lockout: {
+                failedAttempts: 0,
+                lastFailedAt: null,
+                lockedUntil: null,
+                isLocked: false,
             },
-            success: true,
-            riskScore: 0,
-            riskLevel: 'low',
+            passwordHistory: [],
+            isDeleted: false,
+            deletedAt: null,
             createdAt: new Date(),
-        });
-        log.success('Audit log entry created');
-    } catch (error) {
-        if ((error as Error).message.includes('duplicate key')) {
-            log.warning(`Admin user already exists: ${email}`);
-        } else {
-            throw error;
+            updatedAt: new Date(),
+            lastLoginAt: null,
+            lastActiveAt: null,
+            passwordChangedAt: new Date(),
+        };
+
+        // Insert user
+        try {
+            const result = await db.collection('users').insertOne(user);
+            log.success(`User created: ${userSeed.email}`);
+            log.info(`  ID: ${result.insertedId}`);
+            log.info(`  Password: ${userSeed.password}`);
+            log.info(`  Role: ${userSeed.role}`);
+
+            // Create audit log for user creation
+            await db.collection('audit_logs').insertOne({
+                userId: result.insertedId,
+                action: 'register',
+                deviceInfo: {
+                    userAgent: 'fresh-start-script',
+                    ip: '127.0.0.1',
+                },
+                details: {
+                    method: 'seed',
+                    note: 'Created by fresh-start script',
+                },
+                success: true,
+                riskScore: 0,
+                riskLevel: 'low',
+                createdAt: new Date(),
+            });
+            log.success('Audit log entry created');
+        } catch (error) {
+            if ((error as Error).message.includes('duplicate key')) {
+                log.warning(`User already exists: ${userSeed.email}`);
+            } else {
+                throw error;
+            }
         }
     }
 }
